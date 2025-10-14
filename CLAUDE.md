@@ -46,8 +46,11 @@ devbox run clean          # Clean build artifacts and virtual environment
 
 Environment variables (loaded from shell environment or `.env` file):
 - `IMMICH_API_URL` and `IMMICH_API_KEY` (required) - Immich server URL and API key
-- `WATCH_DIRECTORIES` (optional) - Comma-separated paths to monitor (default: ~/Downloads)
-- `ARCHIVE_DIRECTORY` (optional) - Directory for processed files (default: ~/Pictures/Archived)
+- `WATCH_DIRECTORIES` (required) - Comma-separated paths to monitor
+- File handling (choose one):
+  - `ARCHIVE_DIRECTORY` (optional) - Directory for processed files
+  - `DELETE_AFTER_UPLOAD` (optional) - Delete files after upload: true/false (default: false)
+  - Note: Either ARCHIVE_DIRECTORY or DELETE_AFTER_UPLOAD must be set
 - `WATCH_RECURSIVE` (optional) - Watch subdirectories recursively: true/false (default: true)
 - `SUPPORTED_EXTENSIONS` (optional) - Comma-separated file extensions to process
 - `MAX_FILE_SIZE_MB` (optional) - Maximum file size in MB (default: 1000)
@@ -94,6 +97,7 @@ Environment variables (loaded from shell environment or `.env` file):
 - Change monitoring behavior: Update `FileWatcher` class in `file_watcher.py`
 - Adjust file stability detection: Modify `FILE_STABILITY_WAIT_SECONDS` and `FILE_STABILITY_CHECK_INTERVAL`
 - Toggle recursive watching: Set `WATCH_RECURSIVE=true/false`
+- Toggle delete mode: Set `DELETE_AFTER_UPLOAD=true` to delete files instead of archiving
 - Adjust logging: Modify log levels in `config.py` or set `LOG_LEVEL` environment variable
 - Process statistics: Use `get_stats()` method on `FileProcessor` instance
 

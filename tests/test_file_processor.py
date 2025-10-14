@@ -281,54 +281,120 @@ class TestFileProcessor:
             assert key.count('_') == 2  # Two separators
     
     @patch('shutil.move')
-    def test_archive_file_success(self, mock_move, mock_config, test_directories):
+    def test_handle_uploaded_file_archive_success(self, mock_move, mock_config, test_directories):
         """Test successful file archiving"""
         with patch('file_processor.ImmichClient'):
             processor = FileProcessor(mock_config)
             file_info = FileInfo(str(test_directories['image1']))
-            
-            result = processor._archive_file(file_info)
-            
+
+            result = processor._handle_uploaded_file(file_info)
+
             assert result is True
             mock_move.assert_called_once()
-            
+
             # Check move arguments
             call_args = mock_move.call_args[0]
             assert call_args[0] == str(test_directories['image1'])
             assert 'test.jpg' in call_args[1]
     
     @patch('shutil.move')
-    def test_archive_file_name_conflict(self, mock_move, mock_config, test_directories):
+    def test_handle_uploaded_file_name_conflict(self, mock_move, mock_config, test_directories):
         """Test file archiving with name conflict resolution"""
         # Create a file that already exists in archive
         existing_file = test_directories['archive'] / 'test.jpg'
         existing_file.write_bytes(b'existing content')
-        
+
         with patch('file_processor.ImmichClient'):
             processor = FileProcessor(mock_config)
             file_info = FileInfo(str(test_directories['image1']))
-            
-            result = processor._archive_file(file_info)
-            
+
+            result = processor._handle_uploaded_file(file_info)
+
             assert result is True
             mock_move.assert_called_once()
-            
+
             # Should have renamed to avoid conflict
             call_args = mock_move.call_args[0]
             assert 'test_1.jpg' in call_args[1]
-    
+
     @patch('shutil.move')
-    def test_archive_file_failure(self, mock_move, mock_config, test_directories):
+    def test_handle_uploaded_file_archive_failure(self, mock_move, mock_config, test_directories):
         """Test file archiving failure"""
         mock_move.side_effect = OSError("Permission denied")
-        
+
         with patch('file_processor.ImmichClient'):
             processor = FileProcessor(mock_config)
             file_info = FileInfo(str(test_directories['image1']))
-            
-            result = processor._archive_file(file_info)
-            
+
+            result = processor._handle_uploaded_file(file_info)
+
             assert result is False
+
+    def test_handle_uploaded_file_delete_success(self, mock_env, test_directories):
+        """Test successful file deletion in delete mode"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1']),
+            'DELETE_AFTER_UPLOAD': 'true'
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            mock_config = Config()
+
+            with patch('file_processor.ImmichClient'):
+                processor = FileProcessor(mock_config)
+                file_info = FileInfo(str(test_directories['image1']))
+
+                # Mock Path.unlink to avoid actually deleting the test file
+                with patch('pathlib.Path.unlink') as mock_unlink:
+                    result = processor._handle_uploaded_file(file_info)
+
+                    assert result is True
+                    mock_unlink.assert_called_once()
+
+    def test_handle_uploaded_file_delete_failure(self, mock_env, test_directories):
+        """Test file deletion failure in delete mode"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1']),
+            'DELETE_AFTER_UPLOAD': 'true'
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            mock_config = Config()
+
+            with patch('file_processor.ImmichClient'):
+                processor = FileProcessor(mock_config)
+                file_info = FileInfo(str(test_directories['image1']))
+
+                # Mock Path.unlink to raise an exception
+                with patch('pathlib.Path.unlink', side_effect=OSError("Permission denied")):
+                    result = processor._handle_uploaded_file(file_info)
+
+                    assert result is False
+
+    def test_processor_initialization_delete_mode(self, mock_env, test_directories):
+        """Test FileProcessor initialization in delete mode (no archive directory creation)"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1']),
+            'DELETE_AFTER_UPLOAD': 'true'
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            mock_config = Config()
+
+            with patch('file_processor.ImmichClient') as mock_client_class:
+                mock_client = MagicMock()
+                mock_client.test_connection.return_value = True
+                mock_client_class.return_value = mock_client
+
+                # Should not try to create archive directory in delete mode
+                processor = FileProcessor(mock_config)
+
+                assert processor.config == mock_config
+                assert isinstance(processor.stats, ProcessingStats)
+                assert processor.is_running is False
     
     def test_processor_stats_access(self, mock_config):
         """Test accessing processor statistics"""

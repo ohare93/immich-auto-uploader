@@ -9,7 +9,7 @@ Perfect for monitoring download folders for media files.
 1. **Monitor**: Watches your specified directories for new image and video files
 2. **Stabilize**: Waits for files to finish copying/downloading (no more size changes)
 3. **Upload**: Sends files to your Immich server via API
-4. **Archive**: Moves successfully uploaded files to your archive directory
+4. **Clean up**: Either archives (moves) or deletes successfully uploaded files
 5. **Repeat**: Continues monitoring in real-time
 
 The uploader is smart about file handling - it won't upload partially downloaded files, duplicates, or files that are too large. All activity is logged for troubleshooting.
@@ -26,7 +26,7 @@ IMMICH_API_KEY=your_api_key_here
 # Directories to monitor (comma-separated)
 WATCH_DIRECTORIES=/home/user/Downloads,/home/user/Pictures/Camera
 
-# Where to move uploaded files
+# Where to move uploaded files (or use DELETE_AFTER_UPLOAD=true to delete instead)
 ARCHIVE_DIRECTORY=/home/user/Pictures/Archived
 ```
 
@@ -115,7 +115,9 @@ All settings can be configured via environment variables:
 | `IMMICH_API_URL`                | Your Immich server API endpoint           | -                                                                |
 | `IMMICH_API_KEY`                | API key from Immich user settings         | -                                                                |
 | `WATCH_DIRECTORIES`             | Comma-separated directories to monitor    | -                                                                |
+| **File Handling (choose one)**  |
 | `ARCHIVE_DIRECTORY`             | Where to move uploaded files              | -                                                                |
+| `DELETE_AFTER_UPLOAD`           | Delete files after upload (true/false)    | `false`                                                          |
 | **Optional**                    |
 | `WATCH_RECURSIVE`               | Monitor subdirectories (true/false)       | `true`                                                           |
 | **File Handling**               |
@@ -150,6 +152,17 @@ SUPPORTED_EXTENSIONS=jpg,jpeg,png,heic
 MAX_FILE_SIZE_MB=50
 FILE_STABILITY_WAIT_SECONDS=2
 WATCH_RECURSIVE=false
+```
+
+### Example: Delete Mode (No Archiving)
+
+```env
+# Delete files after upload instead of archiving
+DELETE_AFTER_UPLOAD=true
+WATCH_DIRECTORIES=/home/user/Downloads
+
+# Note: ARCHIVE_DIRECTORY is not needed in delete mode
+# Files are permanently deleted after successful upload
 ```
 
 ## Troubleshooting

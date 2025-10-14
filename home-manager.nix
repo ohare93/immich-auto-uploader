@@ -24,7 +24,9 @@ in {
       example = {
         IMMICH_API_URL = "https://immich.example.com";
         WATCH_DIRECTORIES = "${config.home.homeDirectory}/Downloads,${config.home.homeDirectory}/Pictures/Import";
+        # Choose one: ARCHIVE_DIRECTORY or DELETE_AFTER_UPLOAD
         ARCHIVE_DIRECTORY = "${config.home.homeDirectory}/Pictures/Archived";
+        # DELETE_AFTER_UPLOAD = "true";
         LOG_LEVEL = "INFO";
         FILE_STABILITY_WAIT_SECONDS = "5";
         FILE_STABILITY_CHECK_INTERVAL = "1.0";
@@ -79,9 +81,12 @@ in {
         IMMICH_API_URL=https://your-immich-instance.com
         IMMICH_API_KEY=your_api_key_here
         
-        # OPTIONAL: Directory settings (these have defaults)
+        # OPTIONAL: Directory settings
         # WATCH_DIRECTORIES=${config.home.homeDirectory}/Downloads
-        # ARCHIVE_DIRECTORY=${config.home.homeDirectory}/Pictures/Archived  
+
+        # File handling (choose one):
+        # ARCHIVE_DIRECTORY=${config.home.homeDirectory}/Pictures/Archived
+        # DELETE_AFTER_UPLOAD=true  
         
         # OPTIONAL: Behavior settings
         # WATCH_RECURSIVE=true

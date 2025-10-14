@@ -15,7 +15,8 @@ class Config:
         self.immich_api_url = self._get_required_env("IMMICH_API_URL")
         self.immich_api_key = self._get_required_env("IMMICH_API_KEY")
         self.watch_directories = self._get_required_list_env("WATCH_DIRECTORIES")
-        self.archive_directory = self._get_required_env("ARCHIVE_DIRECTORY")
+        self.archive_directory = self._get_env("ARCHIVE_DIRECTORY", "")
+        self.delete_after_upload = self._get_env("DELETE_AFTER_UPLOAD", "false").lower() in ("true", "1", "yes", "on")
         self.supported_extensions = self._get_list_env(
             "SUPPORTED_EXTENSIONS",
             [
@@ -98,16 +99,16 @@ class Config:
 
         if self.file_stability_check_interval < 0.1:
             raise ValueError("FILE_STABILITY_CHECK_INTERVAL must be at least 0.1")
-        
+
         if self.file_stability_wait_seconds_video < self.file_stability_wait_seconds:
             raise ValueError("FILE_STABILITY_WAIT_SECONDS_VIDEO must be at least FILE_STABILITY_WAIT_SECONDS")
-        
+
         if self.min_stability_wait_size_mb < 0:
             raise ValueError("MIN_STABILITY_WAIT_SIZE_MB must be non-negative")
 
         if self.notification_batch_size < 1:
             raise ValueError("NOTIFICATION_BATCH_SIZE must be at least 1")
-        
+
         if self.notification_batch_timeout < 1:
             raise ValueError("NOTIFICATION_BATCH_TIMEOUT must be at least 1 second")
 
@@ -120,9 +121,16 @@ class Config:
                 raise ValueError(f"Watch path is not a directory: {expanded_dir}")
             if not os.access(expanded_dir, os.R_OK):
                 raise ValueError(f"Watch directory is not readable: {expanded_dir}")
-        
-        # Normalize and resolve archive directory path
-        self.archive_directory_resolved = Path(os.path.expanduser(self.archive_directory)).resolve()
+
+        # Validate that either archive directory or delete mode is configured
+        if not self.archive_directory and not self.delete_after_upload:
+            raise ValueError("Either ARCHIVE_DIRECTORY or DELETE_AFTER_UPLOAD must be set")
+
+        # Normalize and resolve archive directory path if set
+        if self.archive_directory:
+            self.archive_directory_resolved = Path(os.path.expanduser(self.archive_directory)).resolve()
+        else:
+            self.archive_directory_resolved = None
 
     def _setup_logging(self):
         """Setup logging configuration"""
@@ -151,6 +159,10 @@ class Config:
     
     def is_in_archive_directory(self, file_path: str) -> bool:
         """Check if a file path is within the archive directory"""
+        # If no archive directory is configured (delete mode), no files are in archive
+        if self.archive_directory_resolved is None:
+            return False
+
         try:
             file_path_resolved = Path(file_path).resolve()
             # Check if the file path is within the archive directory tree
@@ -161,11 +173,13 @@ class Config:
 
     def __str__(self) -> str:
         """String representation of configuration (without sensitive data)"""
+        archive_info = self.archive_directory if self.archive_directory else "(not set - delete mode)"
         return f"""Configuration:
   API URL: {self.immich_api_url}
   API Key: {self.immich_api_key[0:5]}{20 * '*'}
   Watch directories: {', '.join(self.watch_directories)}
-  Archive directory: {self.archive_directory}
+  Archive directory: {archive_info}
+  Delete after upload: {self.delete_after_upload}
   Supported extensions: {', '.join(self.supported_extensions)}
   Poll interval: {self.poll_interval_seconds} seconds
   Log level: {self.log_level}

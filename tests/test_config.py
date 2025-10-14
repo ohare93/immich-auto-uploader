@@ -217,20 +217,94 @@ class TestConfigValidation:
             'WATCH_DIRECTORIES': str(test_directories['watch1']),
             'ARCHIVE_DIRECTORY': str(test_directories['archive'])
         }
-        
+
         with patch.dict(os.environ, env_vars):
             config = Config()
             config_str = str(config)
-            
+
             # Should contain non-sensitive info
             assert 'https://test.immich.com' in config_str
             assert str(test_directories['watch1']) in config_str
             assert str(test_directories['archive']) in config_str
-            
+
             # Should mask API key
             assert 'test_' in config_str  # First 5 chars
             assert '*' in config_str      # Masked part
             assert 'test_api_key_12345' not in config_str  # Full key should not appear
+
+    def test_delete_after_upload_mode(self, mock_env, test_directories):
+        """Test configuration with DELETE_AFTER_UPLOAD enabled"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1']),
+            'DELETE_AFTER_UPLOAD': 'true'
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            config = Config()
+            assert config.delete_after_upload is True
+            assert config.archive_directory == ""
+            assert config.archive_directory_resolved is None
+
+    def test_delete_after_upload_parsing(self, mock_env, test_directories):
+        """Test parsing of DELETE_AFTER_UPLOAD environment variable"""
+        base_env = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1'])
+        }
+
+        # Test true values
+        for true_value in ['true', 'True', '1', 'yes', 'YES', 'on']:
+            with patch('config.load_dotenv'), patch.dict(os.environ, {**base_env, 'DELETE_AFTER_UPLOAD': true_value}, clear=True):
+                config = Config()
+                assert config.delete_after_upload is True
+
+        # Test false values
+        for false_value in ['false', 'False', '0', 'no', 'NO', 'off']:
+            with patch('config.load_dotenv'), patch.dict(os.environ, {**base_env, 'DELETE_AFTER_UPLOAD': false_value, 'ARCHIVE_DIRECTORY': str(test_directories['archive'])}, clear=True):
+                config = Config()
+                assert config.delete_after_upload is False
+
+    def test_neither_archive_nor_delete_fails(self, mock_env, test_directories):
+        """Test that config fails when neither ARCHIVE_DIRECTORY nor DELETE_AFTER_UPLOAD is set"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1'])
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            with pytest.raises(ValueError, match="Either ARCHIVE_DIRECTORY or DELETE_AFTER_UPLOAD must be set"):
+                Config()
+
+    def test_both_archive_and_delete_allowed(self, mock_env, test_directories):
+        """Test that both ARCHIVE_DIRECTORY and DELETE_AFTER_UPLOAD can be set (archive takes precedence)"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1']),
+            'ARCHIVE_DIRECTORY': str(test_directories['archive']),
+            'DELETE_AFTER_UPLOAD': 'true'
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            config = Config()
+            assert config.delete_after_upload is True
+            assert config.archive_directory == str(test_directories['archive'])
+            assert config.archive_directory_resolved is not None
+
+    def test_is_in_archive_directory_delete_mode(self, mock_env, test_directories):
+        """Test is_in_archive_directory returns False in delete mode"""
+        env_vars = {
+            **mock_env,
+            'WATCH_DIRECTORIES': str(test_directories['watch1']),
+            'DELETE_AFTER_UPLOAD': 'true'
+        }
+
+        with patch('config.load_dotenv'), patch.dict(os.environ, env_vars, clear=True):
+            config = Config()
+
+            # In delete mode, no files should be considered "in archive"
+            assert config.is_in_archive_directory(str(test_directories['image1'])) is False
+            assert config.is_in_archive_directory(str(test_directories['archive'] / 'file.jpg')) is False
     
     def test_video_specific_config_values(self, mock_env, test_directories):
         """Test video-specific configuration values"""

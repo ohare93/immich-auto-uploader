@@ -76,8 +76,9 @@ class FileProcessor:
         self.is_running = False
         self.worker_thread = None
         
-        # Ensure archive directory exists
-        self._ensure_archive_directory()
+        # Ensure archive directory exists (only if not in delete mode)
+        if not self.config.delete_after_upload:
+            self._ensure_archive_directory()
     
     def start(self):
         """Start the file processor"""
@@ -186,16 +187,18 @@ class FileProcessor:
             if upload_result.success:
                 logger.info(f"Upload successful: {file_info.name}")
                 self.stats.increment_success()
-                
+
                 # Notify about successful upload
                 self.notifier.notify_upload_success(file_info.name)
-                
-                # Archive the file
-                if self._archive_file(file_info):
+
+                # Handle the uploaded file (archive or delete)
+                if self._handle_uploaded_file(file_info):
                     self.stats.increment_archived()
-                    logger.info(f"File archived: {file_info.name}")
+                    action = "deleted" if self.config.delete_after_upload else "archived"
+                    logger.info(f"File {action}: {file_info.name}")
                 else:
-                    logger.warning(f"Upload successful but archiving failed: {file_info.name}")
+                    action = "deletion" if self.config.delete_after_upload else "archiving"
+                    logger.warning(f"Upload successful but {action} failed: {file_info.name}")
             
             else:
                 logger.error(f"Upload failed: {file_info.name} - {upload_result.message}")
@@ -205,33 +208,41 @@ class FileProcessor:
             logger.error(f"Error processing file {file_info.path}: {e}")
             self.stats.increment_failed()
     
-    def _archive_file(self, file_info: FileInfo) -> bool:
-        """Archive a file after successful upload"""
+    def _handle_uploaded_file(self, file_info: FileInfo) -> bool:
+        """Handle a file after successful upload (archive or delete)"""
         try:
-            archive_dir = Path(self.config.archive_directory)
-            archive_path = archive_dir / file_info.name
-            
-            # Handle filename conflicts
-            if archive_path.exists():
-                counter = 1
-                base_name = file_info.path.stem
-                extension = file_info.path.suffix
-                
-                while archive_path.exists():
-                    new_name = f"{base_name}_{counter}{extension}"
-                    archive_path = archive_dir / new_name
-                    counter += 1
-                
-                logger.info(f"Renamed archived file to avoid conflict: {archive_path.name}")
-            
-            # Move the file
-            shutil.move(str(file_info.path), str(archive_path))
-            logger.debug(f"Moved {file_info.path} to {archive_path}")
-            
-            return True
-        
+            if self.config.delete_after_upload:
+                # Delete the file
+                file_info.path.unlink()
+                logger.debug(f"Deleted {file_info.path}")
+                return True
+            else:
+                # Archive the file
+                archive_dir = Path(self.config.archive_directory)
+                archive_path = archive_dir / file_info.name
+
+                # Handle filename conflicts
+                if archive_path.exists():
+                    counter = 1
+                    base_name = file_info.path.stem
+                    extension = file_info.path.suffix
+
+                    while archive_path.exists():
+                        new_name = f"{base_name}_{counter}{extension}"
+                        archive_path = archive_dir / new_name
+                        counter += 1
+
+                    logger.info(f"Renamed archived file to avoid conflict: {archive_path.name}")
+
+                # Move the file
+                shutil.move(str(file_info.path), str(archive_path))
+                logger.debug(f"Moved {file_info.path} to {archive_path}")
+
+                return True
+
         except Exception as e:
-            logger.error(f"Failed to archive file {file_info.path}: {e}")
+            action = "delete" if self.config.delete_after_upload else "archive"
+            logger.error(f"Failed to {action} file {file_info.path}: {e}")
             return False
     
     def _ensure_archive_directory(self):
